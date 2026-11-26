@@ -36,6 +36,11 @@ optional_policy(`
 ')
 
 optional_policy(`
+	fwupd_dbus_chat(staff_t)
+	fwupd_run(staff_t, staff_r)
+')
+
+optional_policy(`
 	git_client_role_template(staff, staff_t, staff_application_exec_domain, staff_r)
 	git_role(staff, staff_t, staff_application_exec_domain, staff_r)
 ')
