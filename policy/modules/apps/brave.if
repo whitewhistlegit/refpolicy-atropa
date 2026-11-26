@@ -164,3 +164,39 @@ interface(`brave_run',`
 	brave_domtrans($1)
 	role $2 types brave_t;
 ')
+
+#######################################
+## <summary>
+##	Run brave in its own domain for a confined user domain, which
+##	can see and signal the browser and exchange dbus messages with
+##	it. Brave gets no signal access to the user domain.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	User domain.
+##	</summary>
+## </param>
+## <param name="role">
+##	<summary>
+##	Role allowed access
+##	</summary>
+## </param>
+#
+interface(`brave_restricted_run',`
+	gen_require(`
+		type brave_t;
+		class dbus send_msg;
+	')
+
+	brave_run($1, $2)
+
+	ps_process_pattern($1, brave_t)
+	allow $1 brave_t:process signal_perms;
+
+	allow $1 brave_t:dbus send_msg;
+	allow brave_t $1:dbus send_msg;
+
+	# Chromium probes whether a PID is alive with signal 0. EACCES reads
+	# as exists to the caller, so this stays denied.
+	dontaudit brave_t $1:process signull;
+')
