@@ -34,3 +34,24 @@ interface(`fwupd_run',`
 	domtrans_pattern($1, fwupdmgr_exec_t, fwupdmgr_t)
 	roleattribute $2 fwupdmgr_roles;
 ')
+
+########################################
+## <summary>
+##	Send and receive messages from
+##	fwupd over dbus.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`fwupd_dbus_chat',`
+	gen_require(`
+		type fwupd_t;
+		class dbus send_msg;
+	')
+
+	allow $1 fwupd_t:dbus send_msg;
+	allow fwupd_t $1:dbus send_msg;
+')

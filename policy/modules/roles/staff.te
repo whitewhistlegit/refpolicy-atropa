@@ -32,6 +32,15 @@ optional_policy(`
 ')
 
 optional_policy(`
+	brave_restricted_run(staff_t, staff_r)
+')
+
+optional_policy(`
+	fwupd_dbus_chat(staff_t)
+	fwupd_run(staff_t, staff_r)
+')
+
+optional_policy(`
 	git_client_role_template(staff, staff_t, staff_application_exec_domain, staff_r)
 	git_role(staff, staff_t, staff_application_exec_domain, staff_r)
 ')
@@ -79,6 +88,20 @@ optional_policy(`
 
 optional_policy(`
 	xserver_role(staff, staff_t, staff_application_exec_domain, staff_r)
+')
+
+# The owners of the sensitive session bus names (the wallet daemons, the
+# desktop portal, the shell and the compositor) run in these two domains
+# for a staff user. Without this they could not claim their own names.
+# This matches the grant for unconfined_t. brave_t does not get it.
+optional_policy(`
+	gen_require(`
+		type staff_wm_t;
+		type sensitive_session_bus_t;
+		class dbus acquire_svc;
+	')
+
+	allow { staff_t staff_wm_t } sensitive_session_bus_t:dbus acquire_svc;
 ')
 
 ifndef(`distro_redhat',`
