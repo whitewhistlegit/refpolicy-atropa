@@ -19,10 +19,13 @@ gen_tunable(staff_exec_user_tmpfs, false)
 
 ## <desc>
 ## <p>
-## Allow staff_t to read and write input event devices.
+## Allow staff_t to use the uinput device, for virtual input
+## (Steam Input and Remote Play, KDE Connect remote input,
+## ydotool and key mappers). When on, any staff_t process
+## can inject keyboard and mouse input.
 ## </p>
 ## </desc>
-gen_tunable(staff_write_input_dev, false)
+gen_tunable(staff_use_uinput, false)
 
 ## <desc>
 ## <p>
@@ -186,8 +189,15 @@ tunable_policy(`staff_exec_user_tmpfs',`
 # Qt and Mesa probe /dev/udmabuf at application start and work without it.
 dev_dontaudit_rw_dma_dev(staff_t)
 
-tunable_policy(`staff_write_input_dev',`
-	dev_rw_input_dev(staff_t)
+# KWin writes on the input device descriptors that logind passes to it.
+# This rule adds only write. staff_t already has open and read on the event
+# devices from another rule. Together staff_t can open and read and write
+# them wherever the file permissions allow. uinput has its own type and
+# needs the staff_use_uinput boolean.
+dev_write_input_dev(staff_t)
+
+tunable_policy(`staff_use_uinput',`
+	dev_rw_uinput_dev(staff_t)
 ')
 
 optional_policy(`

@@ -115,6 +115,12 @@ type event_device_t;
 dev_node(event_device_t)
 
 #
+# Type for /dev/uinput, which creates virtual input devices
+#
+type uinput_device_t;
+dev_node(uinput_device_t)
+
+#
 # Type for framebuffer /dev/fb/*
 #
 type framebuf_device_t;
