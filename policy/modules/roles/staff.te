@@ -9,6 +9,29 @@ policy_module(staff)
 
 userdom_unpriv_user_template(staff)
 
+## <desc>
+## <p>
+## Allow staff_t to execute and modify code in user tmpfs files
+## (the Qt QML JIT uses a memfd).
+## </p>
+## </desc>
+gen_tunable(staff_exec_user_tmpfs, false)
+
+## <desc>
+## <p>
+## Allow staff_t to read and write input event devices.
+## </p>
+## </desc>
+gen_tunable(staff_write_input_dev, false)
+
+## <desc>
+## <p>
+## Allow staff_t to use the socket that the login manager passes
+## to the wallet service for unlocking.
+## </p>
+## </desc>
+gen_tunable(staff_kwallet_pam, false)
+
 ########################################
 #
 # Local policy
@@ -47,6 +70,11 @@ optional_policy(`
 
 optional_policy(`
 	modemmanager_dbus_chat(staff_t)
+')
+
+# polkit 126 and later runs the agent helper from a socket activated unit.
+optional_policy(`
+	policykit_stream_connect_agent_helper(staff_t)
 ')
 
 optional_policy(`
@@ -90,18 +118,99 @@ optional_policy(`
 	xserver_role(staff, staff_t, staff_application_exec_domain, staff_r)
 ')
 
+# dbus-broker activates services through the per-user systemd manager:
+# StartTransientUnit (system start) and UpdateActivationEnvironment via
+# SetEnvironment (system reload) plus unit status lookups and starting
+# the activated unit.
+optional_policy(`
+	gen_require(`
+		type staff_dbusd_t;
+	')
+
+	systemd_user_manager_system_start(staff, staff_dbusd_t)
+	systemd_user_manager_system_reload(staff, staff_dbusd_t)
+	systemd_get_user_units_status(staff_dbusd_t)
+	systemd_start_user_units(staff_dbusd_t)
+')
+
+# The compositor and sandbox helpers map memfds passed in by user services.
+optional_policy(`
+	systemd_rw_inherited_user_tmpfs_files(staff_t)
+')
+
+# The KDE polkit agent runs as a user service outside the session scope.
+# libsystemd finds the display session through /run/systemd/users/UID.
+systemd_read_logind_runtime_files(staff_t)
+
+# KWin checks the executable of a client before granting restricted Wayland protocols.
+optional_policy(`
+	systemd_read_user_manager_state(staff, staff_t)
+')
+
+# The desktop shell watches removable storage through /run/mount.
+optional_policy(`
+	mount_list_runtime(staff_t)
+	mount_watch_runtime_dirs(staff_t)
+')
+
+# The power manager runs as a user service and holds logind inhibitor locks.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t;
+	')
+
+	systemd_use_logind_fds(staff_systemd_t)
+	systemd_write_inherited_logind_inhibit_pipes(staff_systemd_t)
+')
+
+# Arch installs user service helpers under /usr/lib (lib_t) while the
+# /usr/libexec directory used elsewhere is bin_t. Run them in staff_t like the
+# bin_t user services that the systemd role template already transitions.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t, lib_t;
+	')
+
+	domtrans_pattern(staff_systemd_t, lib_t, staff_t)
+	allow staff_t lib_t:file entrypoint;
+')
+
+# With the boolean off the attempt is not audited. Every Qt application
+# tries it at start, so this also hides that the access is still blocked.
+tunable_policy(`staff_exec_user_tmpfs',`
+	userdom_execmod_user_tmpfs_files(staff_t)
+',`
+	userdom_dontaudit_execmod_user_tmpfs_files(staff_t)
+')
+
+# Qt and Mesa probe /dev/udmabuf at application start and work without it.
+dev_dontaudit_rw_dma_dev(staff_t)
+
+tunable_policy(`staff_write_input_dev',`
+	dev_rw_input_dev(staff_t)
+')
+
+optional_policy(`
+	gen_require(`
+		type xdm_t;
+	')
+
+	tunable_policy(`staff_kwallet_pam',`
+		allow staff_t xdm_t:unix_stream_socket { getattr read write };
+	')
+')
+
 # The owners of the sensitive session bus names (the wallet daemons, the
-# desktop portal, the shell and the compositor) run in these two domains
-# for a staff user. Without this they could not claim their own names.
+# desktop portal, the shell and the compositor) run in staff_t for a
+# staff user. Without this they could not claim their own names.
 # This matches the grant for unconfined_t. brave_t does not get it.
 optional_policy(`
 	gen_require(`
-		type staff_wm_t;
 		type sensitive_session_bus_t;
 		class dbus acquire_svc;
 	')
 
-	allow { staff_t staff_wm_t } sensitive_session_bus_t:dbus acquire_svc;
+	allow staff_t sensitive_session_bus_t:dbus acquire_svc;
 ')
 
 ifndef(`distro_redhat',`

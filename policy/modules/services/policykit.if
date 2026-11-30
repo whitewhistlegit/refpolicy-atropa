@@ -322,3 +322,22 @@ interface(`policykit_reload_unit',`
 
 	allow $1 policykit_unit_t:service reload;
 ')
+
+########################################
+## <summary>
+##	Connect to the socket activated polkit agent helper.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`policykit_stream_connect_agent_helper',`
+	gen_require(`
+		type policykit_runtime_t, policykit_auth_t;
+	')
+
+	files_search_runtime($1)
+	stream_connect_pattern($1, policykit_runtime_t, policykit_runtime_t, policykit_auth_t)
+')
