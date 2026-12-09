@@ -75,6 +75,11 @@ optional_policy(`
 	modemmanager_dbus_chat(staff_t)
 ')
 
+# Atropa checks that its helper is executable. staff_t cannot run it directly.
+optional_policy(`
+	atropa_check_helper(staff_t)
+')
+
 # polkit 126 and later runs the agent helper from a socket activated unit.
 optional_policy(`
 	policykit_stream_connect_agent_helper(staff_t)

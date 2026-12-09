@@ -1,0 +1,50 @@
+policy_module(atropa)
+
+# Atropa runs its root helper through pkexec. This is stage A1: from staff_r
+# the helper runs in sysadm_t. A later stage (A2) moves it to its own domain
+# atropa_helper_t. Callers that run pkexec in their own domain, such as
+# unconfined_t, still run the helper as a plain program.
+
+########################################
+#
+# Declarations
+#
+
+type atropa_helper_exec_t;
+corecmd_executable_file(atropa_helper_exec_t)
+
+# Programs the helper runs that write their output to the pipes of Atropa.
+attribute atropa_helper_target;
+
+########################################
+#
+# Local policy
+#
+
+optional_policy(`
+	gen_require(`
+		type sysadm_t;
+		role staff_r, sysadm_r;
+	')
+
+	policykit_pkexec_target(atropa_helper_exec_t, sysadm_t, staff_r, sysadm_r)
+')
+
+# Atropa reads the output of the programs the helper runs through pipes that
+# belong to the staff session. Only the domains listed below may write them.
+optional_policy(`
+	gen_require(`
+		type staff_t;
+	')
+
+	allow atropa_helper_target staff_t:fifo_file rw_inherited_fifo_file_perms;
+')
+
+optional_policy(`
+	gen_require(`
+		type semanage_t, setfiles_t;
+	')
+
+	typeattribute semanage_t atropa_helper_target;
+	typeattribute setfiles_t atropa_helper_target;
+')
