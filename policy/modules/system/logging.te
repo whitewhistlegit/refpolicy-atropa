@@ -180,7 +180,11 @@ dontaudit auditd_t auditd_etc_t:file map;
 allow auditd_t auditd_log_t:dir setattr;
 allow auditd_t auditd_log_t:file { append_file_perms create_file_perms link read_file_perms rename_file_perms setattr_file_perms unlink };
 manage_lnk_files_pattern(auditd_t, auditd_log_t, auditd_log_t)
-allow auditd_t var_log_t:dir search_dir_perms;
+# audit 4.2.2 opens each directory of the log path with O_RDONLY and
+# O_NOFOLLOW and checks its owner and mode. That needs read on /var and
+# /var/log as well as search.
+allow auditd_t var_log_t:dir list_dir_perms;
+files_list_var(auditd_t)
 
 manage_dirs_pattern(auditd_t, auditd_runtime_t, auditd_runtime_t)
 manage_files_pattern(auditd_t, auditd_runtime_t, auditd_runtime_t)
