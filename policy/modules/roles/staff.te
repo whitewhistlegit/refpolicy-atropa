@@ -75,6 +75,26 @@ optional_policy(`
 	modemmanager_dbus_chat(staff_t)
 ')
 
+# pkexec runs in its own domain. It may start only the programs named with
+# policykit_pkexec_target(), such as the Atropa helper.
+optional_policy(`
+	policykit_run_pkexec(staff_t, staff_r)
+')
+
+# Atropa autostarts as a user service, so its stdin is a /dev/null descriptor
+# of the user manager. pkexec gets a null descriptor instead, which works. Do
+# not allow the use: replacing it at this first step stops later denials.
+# The user manager may stop a running pkexec when the service stops.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t, policykit_pkexec_t;
+	')
+
+	dontaudit policykit_pkexec_t staff_systemd_t:fd use;
+	allow staff_systemd_t policykit_pkexec_t:process { signal sigkill signull };
+	ps_process_pattern(staff_systemd_t, policykit_pkexec_t)
+')
+
 # Atropa checks that its helper is executable. staff_t cannot run it directly.
 optional_policy(`
 	atropa_check_helper(staff_t)
@@ -149,6 +169,18 @@ optional_policy(`
 # The KDE polkit agent runs as a user service outside the session scope.
 # libsystemd finds the display session through /run/systemd/users/UID.
 systemd_read_logind_runtime_files(staff_t)
+
+# systemctl list-units asks for the status of every unit. Read only.
+init_get_all_units_status(staff_t)
+
+# Atropa and the SELinux tools read the booleans and the loaded policy.
+# The policy is public.
+selinux_get_all_booleans(staff_t)
+selinux_read_policy(staff_t)
+
+# Atropa shows the package history from the pacman log. This reads every
+# generic log file under /var/log. Logs with their own type stay closed.
+logging_read_generic_logs(staff_t)
 
 # KWin checks the executable of a client before granting restricted Wayland protocols.
 optional_policy(`
