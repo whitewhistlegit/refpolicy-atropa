@@ -1,3 +1,5 @@
+/usr/bin/pkexec	--	gen_context(system_u:object_r:policykit_pkexec_exec_t,s0)
+
 /usr/lib/polkit-1/polkitd	--	gen_context(system_u:object_r:policykit_exec_t,s0)
 /usr/lib/polkit-1/polkit-agent-helper-1	--	gen_context(system_u:object_r:policykit_auth_exec_t,s0)
 

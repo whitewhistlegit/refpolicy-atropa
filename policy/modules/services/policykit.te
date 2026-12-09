@@ -28,6 +28,12 @@ type policykit_resolve_t, policykit_domain;
 type policykit_resolve_exec_t;
 init_system_domain(policykit_resolve_t, policykit_resolve_exec_t)
 
+# pkexec. Not a policykit_domain member: it may not run bin_t programs.
+type policykit_pkexec_t;
+type policykit_pkexec_exec_t;
+domain_type(policykit_pkexec_t)
+domain_entry_file(policykit_pkexec_t, policykit_pkexec_exec_t)
+
 type policykit_reload_t alias polkit_reload_t;
 files_type(policykit_reload_t)
 
@@ -296,4 +302,52 @@ dontaudit policykit_auth_t self:capability net_admin;
 
 optional_policy(`
 	dbus_system_bus_client(policykit_resolve_t)
+')
+
+########################################
+#
+# pkexec local policy
+#
+
+# pkexec switches to root and sets the groups of the target user once polkitd
+# has authorized the action.
+allow policykit_pkexec_t self:capability { setuid setgid audit_write dac_read_search };
+allow policykit_pkexec_t self:process { setrlimit getsched setsched signal };
+allow policykit_pkexec_t self:fifo_file rw_fifo_file_perms;
+
+# A target that is a script makes the kernel open its interpreter with the
+# credentials of pkexec. There is no execute_no_trans, so pkexec still cannot
+# run bin_t programs.
+gen_require(`
+	type bin_t;
+')
+corecmd_search_bin(policykit_pkexec_t)
+allow policykit_pkexec_t bin_t:file { getattr open read execute map };
+
+kernel_getattr_proc(policykit_pkexec_t)
+kernel_read_system_state(policykit_pkexec_t)
+
+fs_search_cgroup_dirs(policykit_pkexec_t)
+
+selinux_getattr_fs(policykit_pkexec_t)
+
+seutil_read_config(policykit_pkexec_t)
+
+files_read_etc_files(policykit_pkexec_t)
+
+auth_use_pam(policykit_pkexec_t)
+
+logging_send_audit_msgs(policykit_pkexec_t)
+logging_send_syslog_msg(policykit_pkexec_t)
+
+miscfiles_read_localization(policykit_pkexec_t)
+
+# The program pkexec starts may run in another role. Which programs and roles
+# is limited by the transitions that policykit_pkexec_target() grants. There is
+# no other exec or transition from this domain.
+domain_role_change_exemption(policykit_pkexec_t)
+
+optional_policy(`
+	dbus_system_bus_client(policykit_pkexec_t)
+	policykit_dbus_chat(policykit_pkexec_t)
 ')

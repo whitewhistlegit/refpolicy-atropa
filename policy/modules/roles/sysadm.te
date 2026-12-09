@@ -830,6 +830,11 @@ optional_policy(`
 	plymouthd_admin(sysadm_t, sysadm_r)
 ')
 
+# pkexec has its own type. Root in sysadm_t keeps running it in sysadm_t.
+optional_policy(`
+	policykit_exec_pkexec(sysadm_t)
+')
+
 optional_policy(`
 	portage_run(sysadm_t, sysadm_r)
 	portage_run_fetch(sysadm_t, sysadm_r)
