@@ -615,6 +615,24 @@ interface(`seutil_dontaudit_exec_setfiles',`
 
 ########################################
 ## <summary>
+##	Do not audit attempts to execute restorecond.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain to not audit.
+##	</summary>
+## </param>
+#
+interface(`seutil_dontaudit_exec_restorecond',`
+	gen_require(`
+		type restorecond_exec_t;
+	')
+
+	dontaudit $1 restorecond_exec_t:file execute;
+')
+
+########################################
+## <summary>
 ##	Do not audit attempts to search the SELinux
 ##	configuration directory (/etc/selinux).
 ## </summary>

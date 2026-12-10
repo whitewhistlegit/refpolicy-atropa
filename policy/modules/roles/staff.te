@@ -182,6 +182,13 @@ selinux_read_policy(staff_t)
 # generic log file under /var/log. Logs with their own type stay closed.
 logging_read_generic_logs(staff_t)
 
+# Watches on things staff_t already reads. GLib file monitors and the desktop
+# portal watch /run/user/UID. kded6 watches /etc/localtime and the zoneinfo
+# files for time zone changes.
+userdom_watch_user_runtime_dirs(staff_t)
+files_watch_etc_symlinks(staff_t)
+miscfiles_watch_localization(staff_t)
+
 # KWin checks the executable of a client before granting restricted Wayland protocols.
 optional_policy(`
 	systemd_read_user_manager_state(staff, staff_t)
@@ -201,6 +208,10 @@ optional_policy(`
 
 	systemd_use_logind_fds(staff_systemd_t)
 	systemd_write_inherited_logind_inhibit_pipes(staff_systemd_t)
+
+	# The autostart generator probes the restorecond autostart entry. Skipping
+	# it is wanted.
+	seutil_dontaudit_exec_restorecond(staff_systemd_t)
 ')
 
 # Arch installs user service helpers under /usr/lib (lib_t) while the
