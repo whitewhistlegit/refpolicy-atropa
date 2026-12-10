@@ -115,6 +115,10 @@ allow auditctl_t self:capability { dac_override dac_read_search fsetid };
 allow auditctl_t self:process getcap;
 allow auditctl_t self:netlink_audit_socket nlmsg_readpriv;
 
+# audit 4.2.2 refuses a manual stop of auditd and has no reload command, so
+# auditctl --signal is the way to control it.
+allow auditctl_t auditd_t:process signal;
+
 allow auditctl_t auditd_log_t:dir list_dir_perms;
 allow auditctl_t auditd_log_t:file read_file_perms;
 
