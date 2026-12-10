@@ -1125,6 +1125,7 @@ dev_getattr_dma_dev(systemd_logind_t)
 dev_getattr_dri_dev(systemd_logind_t)
 dev_getattr_generic_usb_dev(systemd_logind_t)
 dev_getattr_kvm_dev(systemd_logind_t)
+dev_getattr_uinput_dev(systemd_logind_t)
 dev_getattr_sound_dev(systemd_logind_t)
 dev_getattr_video_dev(systemd_logind_t)
 dev_manage_wireless(systemd_logind_t)
@@ -1138,6 +1139,7 @@ dev_setattr_generic_usb_dev(systemd_logind_t)
 dev_setattr_input_dev(systemd_logind_t)
 dev_setattr_kvm_dev(systemd_logind_t)
 dev_setattr_sound_dev(systemd_logind_t)
+dev_setattr_uinput_dev(systemd_logind_t)
 
 # hibernate-resume probe reads raw swap; not used (no hibernation configured),
 # and raw swap read exposes swapped-out memory contents, so keep it quiet

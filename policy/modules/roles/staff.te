@@ -9,6 +9,41 @@ policy_module(staff)
 
 userdom_unpriv_user_template(staff)
 
+## <desc>
+## <p>
+## Allow staff_t to execute and modify code in user tmpfs files
+## (the Qt QML JIT uses a memfd).
+## </p>
+## </desc>
+gen_tunable(staff_exec_user_tmpfs, false)
+
+## <desc>
+## <p>
+## Allow staff_t to use the uinput device, for virtual input
+## (Steam Input and Remote Play, KDE Connect remote input,
+## ydotool and key mappers). When on, any staff_t process
+## can inject keyboard and mouse input.
+## </p>
+## </desc>
+gen_tunable(staff_use_uinput, false)
+
+## <desc>
+## <p>
+## Allow staff_t to use the socket that the login manager passes
+## to the wallet service for unlocking.
+## </p>
+## </desc>
+gen_tunable(staff_kwallet_pam, false)
+
+## <desc>
+## <p>
+## Allow staff_t to mount FUSE file systems with fusermount3
+## in its runtime directory (Flatpak document portal, kio-fuse
+## and gvfs).
+## </p>
+## </desc>
+gen_tunable(staff_use_fuse, false)
+
 ########################################
 #
 # Local policy
@@ -47,6 +82,36 @@ optional_policy(`
 
 optional_policy(`
 	modemmanager_dbus_chat(staff_t)
+')
+
+# pkexec runs in its own domain. It may start only the programs named with
+# policykit_pkexec_target(), such as the Atropa helper.
+optional_policy(`
+	policykit_run_pkexec(staff_t, staff_r)
+')
+
+# Atropa autostarts as a user service, so its stdin is a /dev/null descriptor
+# of the user manager. pkexec gets a null descriptor instead, which works. Do
+# not allow the use: replacing it at this first step stops later denials.
+# The user manager may stop a running pkexec when the service stops.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t, policykit_pkexec_t;
+	')
+
+	dontaudit policykit_pkexec_t staff_systemd_t:fd use;
+	allow staff_systemd_t policykit_pkexec_t:process { signal sigkill signull };
+	ps_process_pattern(staff_systemd_t, policykit_pkexec_t)
+')
+
+# Atropa checks that its helper is executable. staff_t cannot run it directly.
+optional_policy(`
+	atropa_check_helper(staff_t)
+')
+
+# polkit 126 and later runs the agent helper from a socket activated unit.
+optional_policy(`
+	policykit_stream_connect_agent_helper(staff_t)
 ')
 
 optional_policy(`
@@ -90,18 +155,155 @@ optional_policy(`
 	xserver_role(staff, staff_t, staff_application_exec_domain, staff_r)
 ')
 
+# dbus-broker activates services through the per-user systemd manager:
+# StartTransientUnit (system start) and UpdateActivationEnvironment via
+# SetEnvironment (system reload) plus unit status lookups and starting
+# the activated unit.
+optional_policy(`
+	gen_require(`
+		type staff_dbusd_t;
+	')
+
+	systemd_user_manager_system_start(staff, staff_dbusd_t)
+	systemd_user_manager_system_reload(staff, staff_dbusd_t)
+	systemd_get_user_units_status(staff_dbusd_t)
+	systemd_start_user_units(staff_dbusd_t)
+')
+
+# The compositor and sandbox helpers map memfds passed in by user services.
+optional_policy(`
+	systemd_rw_inherited_user_tmpfs_files(staff_t)
+')
+
+# The KDE polkit agent runs as a user service outside the session scope.
+# libsystemd finds the display session through /run/systemd/users/UID.
+systemd_read_logind_runtime_files(staff_t)
+
+# systemctl list-units asks for the status of every unit. Read only.
+init_get_all_units_status(staff_t)
+
+# Atropa and the SELinux tools read the booleans and the loaded policy.
+# The policy is public.
+selinux_get_all_booleans(staff_t)
+selinux_read_policy(staff_t)
+
+# Atropa shows the package history from the pacman log. This reads every
+# generic log file under /var/log. Logs with their own type stay closed.
+logging_read_generic_logs(staff_t)
+
+# Watches on things staff_t already reads. GLib file monitors and the desktop
+# portal watch /run/user/UID. kded6 watches /etc/localtime and the zoneinfo
+# files for time zone changes.
+userdom_watch_user_runtime_dirs(staff_t)
+files_watch_etc_symlinks(staff_t)
+miscfiles_watch_localization(staff_t)
+
+# KWin checks the executable of a client before granting restricted Wayland protocols.
+optional_policy(`
+	systemd_read_user_manager_state(staff, staff_t)
+')
+
+# The desktop shell watches removable storage through /run/mount.
+optional_policy(`
+	mount_list_runtime(staff_t)
+	mount_watch_runtime_dirs(staff_t)
+')
+
+# The power manager runs as a user service and holds logind inhibitor locks.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t;
+	')
+
+	systemd_use_logind_fds(staff_systemd_t)
+	systemd_write_inherited_logind_inhibit_pipes(staff_systemd_t)
+
+	# The autostart generator probes the restorecond autostart entry. Skipping
+	# it is wanted.
+	seutil_dontaudit_exec_restorecond(staff_systemd_t)
+')
+
+# Arch installs user service helpers under /usr/lib (lib_t) while the
+# /usr/libexec directory used elsewhere is bin_t. Run them in staff_t like the
+# bin_t user services that the systemd role template already transitions.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t, lib_t;
+	')
+
+	domtrans_pattern(staff_systemd_t, lib_t, staff_t)
+	allow staff_t lib_t:file entrypoint;
+')
+
+# With the boolean off the attempt is not audited. Every Qt application
+# tries it at start, so this also hides that the access is still blocked.
+tunable_policy(`staff_exec_user_tmpfs',`
+	userdom_execmod_user_tmpfs_files(staff_t)
+',`
+	userdom_dontaudit_execmod_user_tmpfs_files(staff_t)
+')
+
+# Qt and Mesa probe /dev/udmabuf at application start and work without it.
+dev_dontaudit_rw_dma_dev(staff_t)
+
+# KWin writes on the input device descriptors that logind passes to it.
+# This rule adds only write. staff_t already has open and read on the event
+# devices from another rule. Together staff_t can open and read and write
+# them wherever the file permissions allow. uinput has its own type and
+# needs the staff_use_uinput boolean.
+dev_write_input_dev(staff_t)
+
+tunable_policy(`staff_use_uinput',`
+	dev_rw_uinput_dev(staff_t)
+')
+
+# FUSE through fusermount3. libfuse tries mount(2) first. The SELinux
+# mounton check runs before the capability check of the kernel and an
+# EACCES there stops libfuse from falling back to fusermount3. The kernel
+# still refuses the mount itself because staff_t has no sys_admin.
+tunable_policy(`staff_use_fuse',`
+	storage_rw_fuse(staff_t)
+	userdom_mounton_user_tmp(staff_t)
+	fs_manage_fusefs_dirs(staff_t)
+	fs_manage_fusefs_files(staff_t)
+	fs_manage_fusefs_symlinks(staff_t)
+')
+
+# Role statements cannot be inside a boolean, so staff_r may always have
+# mount_t. The transition into it needs staff_use_fuse.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t;
+	')
+
+	mount_role(staff_r)
+
+	tunable_policy(`staff_use_fuse',`
+		mount_fusermount_user(staff_t, staff_systemd_t)
+	')
+')
+
+optional_policy(`
+	gen_require(`
+		type xdm_t;
+	')
+
+	tunable_policy(`staff_kwallet_pam',`
+		allow staff_t xdm_t:unix_stream_socket { getattr read write };
+	')
+')
+
 # The owners of the sensitive session bus names (the wallet daemons, the
-# desktop portal, the shell and the compositor) run in these two domains
-# for a staff user. Without this they could not claim their own names.
+# desktop portal, the shell and the compositor) run in staff_t for a
+# staff user. Without this they could not claim their own names.
 # This matches the grant for unconfined_t. brave_t does not get it.
 optional_policy(`
 	gen_require(`
-		type staff_wm_t;
 		type sensitive_session_bus_t;
 		class dbus acquire_svc;
 	')
 
-	allow { staff_t staff_wm_t } sensitive_session_bus_t:dbus acquire_svc;
+	allow staff_t sensitive_session_bus_t:dbus acquire_svc;
 ')
 
 ifndef(`distro_redhat',`

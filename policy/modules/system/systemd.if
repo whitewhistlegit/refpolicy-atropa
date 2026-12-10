@@ -524,6 +524,87 @@ template(`systemd_user_manager_system_start',`
 
 ########################################
 ## <summary>
+##	Send a reload request to the specified
+##	systemd user instance system object.
+## </summary>
+## <param name="prefix">
+##	<summary>
+##	Prefix for the user domain.
+##	</summary>
+## </param>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+template(`systemd_user_manager_system_reload',`
+	gen_require(`
+		class system { reload };
+		type $1_systemd_t;
+	')
+
+	allow $2 $1_systemd_t:system reload;
+')
+
+########################################
+## <summary>
+##	Get the status of systemd user units.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`systemd_get_user_units_status',`
+	gen_require(`
+		type systemd_user_unit_t;
+		class service status;
+	')
+
+	allow $1 systemd_user_unit_t:service status;
+')
+
+########################################
+## <summary>
+##	Read and write already open tmpfs files of the systemd user instances.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`systemd_rw_inherited_user_tmpfs_files',`
+	gen_require(`
+		type systemd_user_tmpfs_t;
+	')
+
+	allow $1 systemd_user_tmpfs_t:file { getattr read write append ioctl lock map };
+')
+
+########################################
+## <summary>
+##	Start systemd user units.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`systemd_start_user_units',`
+	gen_require(`
+		type systemd_user_unit_t;
+		class service start;
+	')
+
+	allow $1 systemd_user_unit_t:service start;
+')
+
+########################################
+## <summary>
 ##	Send a stop request to the specified
 ##	systemd user instance system object.
 ## </summary>

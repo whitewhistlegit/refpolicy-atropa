@@ -133,6 +133,11 @@ optional_policy(`
 	pipewire_use_fds(wireplumber_t)
 ')
 
+# ALSA configuration files (/etc/alsa/*, ~/.asoundrc).
+optional_policy(`
+	alsa_read_config(wireplumber_t)
+')
+
 # Real-time scheduling priority via rtkit-daemon.
 optional_policy(`
 	rtkit_scheduled(wireplumber_t)

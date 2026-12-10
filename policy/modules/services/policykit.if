@@ -322,3 +322,111 @@ interface(`policykit_reload_unit',`
 
 	allow $1 policykit_unit_t:service reload;
 ')
+
+########################################
+## <summary>
+##	Connect to the socket activated polkit agent helper.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`policykit_stream_connect_agent_helper',`
+	gen_require(`
+		type policykit_runtime_t, policykit_auth_t;
+	')
+
+	files_search_runtime($1)
+	stream_connect_pattern($1, policykit_runtime_t, policykit_runtime_t, policykit_auth_t)
+')
+
+########################################
+## <summary>
+##	Execute pkexec in the pkexec domain, and
+##	allow the specified role the pkexec domain.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed to transition.
+##	</summary>
+## </param>
+## <param name="role">
+##	<summary>
+##	Role allowed access.
+##	</summary>
+## </param>
+## <rolecap/>
+#
+interface(`policykit_run_pkexec',`
+	gen_require(`
+		type policykit_pkexec_t, policykit_pkexec_exec_t;
+	')
+
+	domtrans_pattern($1, policykit_pkexec_exec_t, policykit_pkexec_t)
+	role $2 types policykit_pkexec_t;
+	allow $1 policykit_pkexec_t:process { signal sigkill signull };
+
+	ps_process_pattern(policykit_pkexec_t, $1)
+	allow policykit_pkexec_t $1:fd use;
+	allow policykit_pkexec_t $1:fifo_file rw_inherited_fifo_file_perms;
+	allow policykit_pkexec_t $1:unix_stream_socket { getattr read write };
+')
+
+########################################
+## <summary>
+##	Execute pkexec in the caller domain.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`policykit_exec_pkexec',`
+	gen_require(`
+		type policykit_pkexec_exec_t;
+	')
+
+	corecmd_search_bin($1)
+	can_exec($1, policykit_pkexec_exec_t)
+')
+
+########################################
+## <summary>
+##	Allow pkexec to run a program in the specified
+##	domain and role.
+## </summary>
+## <param name="exec_type">
+##	<summary>
+##	Type of the program pkexec may run.
+##	</summary>
+## </param>
+## <param name="domain">
+##	<summary>
+##	Domain the program runs in.
+##	</summary>
+## </param>
+## <param name="from_role">
+##	<summary>
+##	Role of the caller of pkexec.
+##	</summary>
+## </param>
+## <param name="to_role">
+##	<summary>
+##	Role the program runs in.
+##	</summary>
+## </param>
+## <rolecap/>
+#
+interface(`policykit_pkexec_target',`
+	gen_require(`
+		type policykit_pkexec_t;
+	')
+
+	domtrans_pattern(policykit_pkexec_t, $1, $2)
+	allow $2 $1:file entrypoint;
+	role_transition $3 $1 $4;
+	role $4 types $2;
+')

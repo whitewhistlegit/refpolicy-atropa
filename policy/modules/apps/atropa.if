@@ -1,0 +1,27 @@
+## <summary>Atropa system control center.</summary>
+
+########################################
+## <summary>
+##	Check that the Atropa helper is executable.
+## </summary>
+## <desc>
+##	<p>
+##	Atropa checks the helper with access(X_OK) before it runs it
+##	through pkexec. This grants getattr and execute only. With no
+##	execute_no_trans and no transition the caller still cannot run
+##	the helper directly.
+##	</p>
+## </desc>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`atropa_check_helper',`
+	gen_require(`
+		type atropa_helper_exec_t;
+	')
+
+	allow $1 atropa_helper_exec_t:file { getattr execute };
+')

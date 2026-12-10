@@ -362,3 +362,67 @@ interface(`mount_manage_runtime_files',`
 
 	manage_files_pattern($1, mount_runtime_t, mount_runtime_t)
 ')
+
+########################################
+## <summary>
+##	Add a role to the roles that may run mount_t.
+## </summary>
+## <param name="role">
+##	<summary>
+##	Role allowed access.
+##	</summary>
+## </param>
+#
+interface(`mount_role',`
+	gen_require(`
+		attribute_role mount_roles;
+	')
+
+	roleattribute $1 mount_roles;
+')
+
+########################################
+## <summary>
+##	Let a user domain mount FUSE file systems
+##	with fusermount3 in its runtime directory.
+## </summary>
+## <desc>
+##	<p>
+##	The user domain runs fusermount3 in mount_t and gets
+##	the /dev/fuse descriptor back. mount_t may mount on
+##	user temporary directories. The user manager domain may
+##	stop the auto_unmount helper at logout. Use mount_role()
+##	for the role of the user.
+##	</p>
+## </desc>
+## <param name="domain">
+##	<summary>
+##	User domain allowed access.
+##	</summary>
+## </param>
+## <param name="user_manager_domain">
+##	<summary>
+##	User manager domain of that user.
+##	</summary>
+## </param>
+#
+interface(`mount_fusermount_user',`
+	gen_require(`
+		type mount_t, user_tmp_t;
+	')
+
+	mount_domtrans($1)
+	allow $1 mount_t:fd use;
+	allow mount_t $1:fifo_file rw_inherited_fifo_file_perms;
+	# fusermount3 sends the /dev/fuse descriptor back over the socket pair
+	# of libfuse (_FUSE_COMMFD).
+	allow mount_t $1:unix_stream_socket { getattr read write };
+
+	userdom_mounton_user_tmp(mount_t)
+	# fusermount3 checks write access on the mount point.
+	allow mount_t user_tmp_t:dir write;
+
+	dontaudit mount_t $2:fd use;
+	allow $2 mount_t:process { signal sigkill signull };
+	ps_process_pattern($2, mount_t)
+')

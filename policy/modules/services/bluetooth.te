@@ -106,6 +106,7 @@ dev_rw_usbfs(bluetooth_t)
 dev_rw_generic_usb_dev(bluetooth_t)
 dev_read_urand(bluetooth_t)
 dev_rw_input_dev(bluetooth_t)
+dev_rw_uinput_dev(bluetooth_t)
 dev_rw_wireless(bluetooth_t)
 dev_rw_uhid(bluetooth_t)
 

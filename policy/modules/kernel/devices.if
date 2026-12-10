@@ -2049,6 +2049,24 @@ interface(`dev_rw_dma_dev',`
 
 ########################################
 ## <summary>
+##	Do not audit attempts to read and write DMA buffer devices.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain to not audit.
+##	</summary>
+## </param>
+#
+interface(`dev_dontaudit_rw_dma_dev',`
+	gen_require(`
+		type dma_device_t;
+	')
+
+	dontaudit $1 dma_device_t:chr_file rw_chr_file_perms;
+')
+
+########################################
+## <summary>
 ##     getattr the dma device
 ## </summary>
 ## <param name="domain">
@@ -2367,6 +2385,82 @@ interface(`dev_ioctl_input_dev',`
 	')
 
 	allow $1 event_device_t:chr_file ioctl;
+')
+
+########################################
+## <summary>
+##	Write input event devices. This grants only write, not
+##	open or read. A domain that already has those can then
+##	open the devices for writing.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`dev_write_input_dev',`
+	gen_require(`
+		type event_device_t;
+	')
+
+	allow $1 event_device_t:chr_file write;
+')
+
+########################################
+## <summary>
+##	Get the attributes of the uinput device.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`dev_getattr_uinput_dev',`
+	gen_require(`
+		type device_t, uinput_device_t;
+	')
+
+	allow $1 device_t:dir list_dir_perms;
+	allow $1 uinput_device_t:chr_file getattr;
+')
+
+########################################
+## <summary>
+##	Set the attributes of the uinput device.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`dev_setattr_uinput_dev',`
+	gen_require(`
+		type device_t, uinput_device_t;
+	')
+
+	allow $1 device_t:dir list_dir_perms;
+	allow $1 uinput_device_t:chr_file setattr;
+')
+
+########################################
+## <summary>
+##	Read and write the uinput device, to create virtual input devices.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`dev_rw_uinput_dev',`
+	gen_require(`
+		type device_t, uinput_device_t;
+	')
+
+	rw_chr_files_pattern($1, device_t, uinput_device_t)
 ')
 
 ########################################

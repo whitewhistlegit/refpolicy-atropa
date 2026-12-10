@@ -1,10 +1,17 @@
 /usr/bin/gnome-shell	--	gen_context(system_u:object_r:wm_exec_t,s0)
 /usr/bin/openbox	--	gen_context(system_u:object_r:wm_exec_t,s0)
-/usr/bin/kwin_((wayland)|(x11))(_wrapper)?	--	gen_context(system_u:object_r:wm_exec_t,s0)
+# KWin and Xwayland: KWin (kwin_wayland and kwin_x11) is deliberately not wm_exec_t
+# (differs from upstream).
+# It is a full KDE application that uses the session bus and the XDG config and data
+# and cache directories. In a *_wm_t domain a confined Plasma session does not start.
+# KWin therefore runs in the user domain.
+# Xwayland is not wm_exec_t either. It compiles its keymap with xkbcomp, which runs
+# in the user domain, over a pipe, and it shares SysV shared memory and user temporary
+# keymap files with user domain X clients. In a *_wm_t domain it exits because the
+# keymap fails to compile.
 /usr/bin/maliit-keyboard --	gen_context(system_u:object_r:wm_exec_t,s0)
 /usr/bin/metacity	--	gen_context(system_u:object_r:wm_exec_t,s0)
 /usr/bin/mutter		--	gen_context(system_u:object_r:wm_exec_t,s0)
 /usr/bin/phoc		--	gen_context(system_u:object_r:wm_exec_t,s0)
 /usr/bin/sway		--	gen_context(system_u:object_r:wm_exec_t,s0)
-/usr/bin/Xwayland	--	gen_context(system_u:object_r:wm_exec_t,s0)
 /usr/bin/twm	--	gen_context(system_u:object_r:wm_exec_t,s0)

@@ -4395,6 +4395,24 @@ interface(`userdom_execmod_user_tmpfs_files',`
 
 ########################################
 ## <summary>
+##	Do not audit attempts to execute and modify code in user tmpfs files.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain to not audit.
+##	</summary>
+## </param>
+#
+interface(`userdom_dontaudit_execmod_user_tmpfs_files',`
+	gen_require(`
+		type user_tmpfs_t;
+	')
+
+	dontaudit $1 user_tmpfs_t:file { execute execmod };
+')
+
+########################################
+## <summary>
 ##	Get the attributes of a user domain tty.
 ## </summary>
 ## <param name="domain">
