@@ -115,6 +115,10 @@ allow auditctl_t self:capability { dac_override dac_read_search fsetid };
 allow auditctl_t self:process getcap;
 allow auditctl_t self:netlink_audit_socket nlmsg_readpriv;
 
+# audit 4.2.2 refuses a manual stop of auditd and has no reload command, so
+# auditctl --signal is the way to control it.
+allow auditctl_t auditd_t:process signal;
+
 allow auditctl_t auditd_log_t:dir list_dir_perms;
 allow auditctl_t auditd_log_t:file read_file_perms;
 
@@ -180,7 +184,11 @@ dontaudit auditd_t auditd_etc_t:file map;
 allow auditd_t auditd_log_t:dir setattr;
 allow auditd_t auditd_log_t:file { append_file_perms create_file_perms link read_file_perms rename_file_perms setattr_file_perms unlink };
 manage_lnk_files_pattern(auditd_t, auditd_log_t, auditd_log_t)
-allow auditd_t var_log_t:dir search_dir_perms;
+# audit 4.2.2 opens each directory of the log path with O_RDONLY and
+# O_NOFOLLOW and checks its owner and mode. That needs read on /var and
+# /var/log as well as search.
+allow auditd_t var_log_t:dir list_dir_perms;
+files_list_var(auditd_t)
 
 manage_dirs_pattern(auditd_t, auditd_runtime_t, auditd_runtime_t)
 manage_files_pattern(auditd_t, auditd_runtime_t, auditd_runtime_t)
