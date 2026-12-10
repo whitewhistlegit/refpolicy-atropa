@@ -35,6 +35,15 @@ gen_tunable(staff_use_uinput, false)
 ## </desc>
 gen_tunable(staff_kwallet_pam, false)
 
+## <desc>
+## <p>
+## Allow staff_t to mount FUSE file systems with fusermount3
+## in its runtime directory (Flatpak document portal, kio-fuse
+## and gvfs).
+## </p>
+## </desc>
+gen_tunable(staff_use_fuse, false)
+
 ########################################
 #
 # Local policy
@@ -246,6 +255,32 @@ dev_write_input_dev(staff_t)
 
 tunable_policy(`staff_use_uinput',`
 	dev_rw_uinput_dev(staff_t)
+')
+
+# FUSE through fusermount3. libfuse tries mount(2) first. The SELinux
+# mounton check runs before the capability check of the kernel and an
+# EACCES there stops libfuse from falling back to fusermount3. The kernel
+# still refuses the mount itself because staff_t has no sys_admin.
+tunable_policy(`staff_use_fuse',`
+	storage_rw_fuse(staff_t)
+	userdom_mounton_user_tmp(staff_t)
+	fs_manage_fusefs_dirs(staff_t)
+	fs_manage_fusefs_files(staff_t)
+	fs_manage_fusefs_symlinks(staff_t)
+')
+
+# Role statements cannot be inside a boolean, so staff_r may always have
+# mount_t. The transition into it needs staff_use_fuse.
+optional_policy(`
+	gen_require(`
+		type staff_systemd_t;
+	')
+
+	mount_role(staff_r)
+
+	tunable_policy(`staff_use_fuse',`
+		mount_fusermount_user(staff_t, staff_systemd_t)
+	')
 ')
 
 optional_policy(`
