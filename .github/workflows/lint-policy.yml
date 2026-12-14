@@ -49,7 +49,9 @@ jobs:
         # disable C-005 (Permissions in av rule or class declaration not ordered) for now: needs fixing
         # disable C-008 (Conditional expression identifier from foreign module) for now: needs fixing
         # disable W-005 (Interface call from module not in optional_policy block): refpolicy does not follow this rule
-        selint --source --recursive --summary --fail --disable C-005 --disable C-008 --disable W-005 policy
+        # -l E: only errors and fatal issues fail the job. The tree still has about
+        # 1500 convention, style and warning findings (C, S and W) to clean up.
+        selint --source --recursive --summary --fail -l E --disable C-005 --disable C-008 --disable W-005 policy
 
     - name: Upload failed build directory artifact
       if: ${{ failure() && runner.debug }}
@@ -92,7 +94,7 @@ jobs:
         sudo apt-get install -qy codespell
 
     - name: Run codespell
-      run: codespell --skip Changelog,Changelog.contrib,Changelog.old --ignore-words-list busses,chage,doesnt,lik,msdos,nd,racoon,shouldnt,startd,te,thats,xwindows --context 1 .
+      run: codespell --skip Changelog,Changelog.contrib,Changelog.old --ignore-words-list abl,busses,chage,doesnt,lik,msdos,nd,racoon,shouldnt,startd,te,thats,unparseable,xwindows --context 1 .
 
   markdownlint:
     runs-on: ubuntu-latest

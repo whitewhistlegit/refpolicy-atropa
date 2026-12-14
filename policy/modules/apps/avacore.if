@@ -11,7 +11,7 @@
 ## </param>
 #
 interface(`avacore_domtrans',`
-	gen_requires(`
+	gen_require(`
 		type avacore_t, avacore_exec_t;
 	')
 
@@ -29,7 +29,7 @@ interface(`avacore_domtrans',`
 ## </param>
 #
 interface(`avacore_discord_domtrans',`
-	gen_requires(`
+	gen_require(`
 		type avacore_discord_t, avacore_discord_exec_t;
 	')
 
