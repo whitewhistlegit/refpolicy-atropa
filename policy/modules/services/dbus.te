@@ -203,6 +203,8 @@ userdom_dontaudit_use_unpriv_user_fds(system_dbusd_t)
 userdom_dontaudit_search_user_home_dirs(system_dbusd_t)
 # read a file in ~/.local/share
 userdom_read_user_home_content_files(system_dbusd_t)
+# memfds that user session clients pass to system services (libfwupd to fwupd)
+userdom_rw_inherited_user_tmpfs_files(system_dbusd_t)
 
 ifdef(`init_systemd', `
 	# gdm3 causes system_dbusd_t to want this access
