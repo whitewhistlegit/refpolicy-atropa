@@ -471,7 +471,8 @@ optional_policy(`
 		type gnome_xdg_config_t;
 	')
 
-	allow brave_t gnome_xdg_config_t:dir search;
+	# read on the directory lets inotify_add_watch work on gtk-3.0 and gtk-4.0
+	allow brave_t gnome_xdg_config_t:dir { search read };
 	allow brave_t gnome_xdg_config_t:file read_file_perms;
 	allow brave_t gnome_xdg_config_t:file map;
 ')
