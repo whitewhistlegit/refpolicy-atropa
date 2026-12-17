@@ -44,7 +44,12 @@ STORE_ETC_DIR="/etc/selinux/${POLICY_NAME}"
 STORE_USR_DIR="/usr/share/selinux/${POLICY_NAME}"
 STORE_MARKER="$HOME/.config/atropa/store-synced"
 STORE_BACKUP_DIR="$REPO/tools/.state/store-backups"
-STORE_SCRATCH_DIR="$REPO/tools/.state/store-sync-scratch"
+# Dry-run scratch store. Deliberately NOT under /home: the audit rule
+# `dir=/home uid=0 auid>=1000 -k power_abuse` logs every root open there, and
+# semodule's O(modules^2) metadata reads wrote ~540k events (~2M records) per
+# dry run (store 95 install, 2026-12-17). /var/tmp is world-writable (sticky),
+# so store_scratch_prepare() creates the root dir itself, root-owned 0755.
+STORE_SCRATCH_DIR="/var/tmp/atropa-store-sync-scratch"
 STORE_LOCK_FILE="$STATE_DIR/store-sync.lock"
 MODULES_CONF="$REPO/policy/modules.conf"
 # The 24 local audit2allow modules identified in Opus's 2026-09-26 store
@@ -532,17 +537,43 @@ store_build_argv() {
 	info "argv built: $i_count -i, $r_count -r (sha256 $STORE_SEMODULE_ARGS_SHA)"
 }
 
+# The scratch store is root-owned 0755, not 0700: later steps (classify,
+# sediff, finalize) read it as the calling user. It stays tamper-proof because
+# /var/tmp is sticky, so only root can modify or replace a root-owned entry.
+# store_scratch_verify re-checks that (and that it is not a symlink) before
+# every read; store_scratch_prepare creates it fresh. Both refuse anything
+# that is not a root-owned 0755 directory instead of deleting or reusing it.
+store_scratch_verify() {
+	local st
+	st="$(sudo stat -c '%F|%u|%a' -- "$STORE_SCRATCH_DIR" 2>/dev/null)" \
+		|| die "$STORE_SCRATCH_DIR is missing -- run the dry run first."
+	[ "$st" = "directory|0|755" ] \
+		|| die "$STORE_SCRATCH_DIR is not a root-owned 0755 directory (stat: $st) -- refusing to read the scratch store from it. Inspect it by hand (ls -ld), remove it if it is yours, then re-run."
+}
+
+# Create $STORE_SCRATCH_DIR fresh. mkdir (not install -d) so a racing
+# pre-created dir makes it fail rather than get adopted.
+store_scratch_prepare() {
+	if sudo test -e "$STORE_SCRATCH_DIR" || sudo test -L "$STORE_SCRATCH_DIR"; then
+		store_scratch_verify
+		sudo rm -rf -- "${STORE_SCRATCH_DIR:?}"
+	fi
+	sudo mkdir -m 0755 -- "$STORE_SCRATCH_DIR" \
+		|| die "could not create $STORE_SCRATCH_DIR (already exists again?) -- refusing to continue."
+	store_scratch_verify
+}
+
 store_dry_run() {
 	# S1: `sudo semodule` runs confined as semanage_t. Plain `mkdir` leaves
-	# the scratch parents user_home_t, and semanage_t only has getattr/
+	# the scratch parents user_tmp_t, and semanage_t only has getattr/
 	# open/search there -- it needs to CREATE subdirectories (e.g.
-	# <root>/var/lib/selinux/final) while Enforcing, which user_home_t
+	# <root>/var/lib/selinux/final) while Enforcing, which user_tmp_t
 	# denies. Use `sudo install -d` + chcon --reference against the real
 	# locations instead of a plain mkdir, and never chown the copy to the
 	# calling user (root needs to keep owning what it's about to write
 	# into). The files inside are root-owned after any run, so cleanup
 	# must be `sudo rm -rf` too, or a re-run dies under set -e.
-	sudo rm -rf "$STORE_SCRATCH_DIR"
+	store_scratch_prepare
 	local scratch_var_lib_selinux="$STORE_SCRATCH_DIR$(dirname "$STORE_DIR")"
 	local scratch_etc_selinux="$STORE_SCRATCH_DIR$(dirname "$STORE_ETC_DIR")"
 	sudo install -d -m 0755 "$scratch_var_lib_selinux" "$scratch_etc_selinux"
@@ -639,6 +670,7 @@ store_verify_after_sync() {
 	# the dry run already produced against the scratch copy -- if they
 	# differ, the real store saw something the dry run didn't validate.
 	local f scratch_etc="$STORE_SCRATCH_DIR$STORE_ETC_DIR"
+	store_scratch_verify
 	for f in policy/policy.35 contexts/files/file_contexts contexts/files/file_contexts.homedirs seusers; do
 		if [ ! -f "$scratch_etc/$f" ]; then
 			info "VERIFY FAIL: no dry-run copy of $f to compare against (was store-sync-dryrun run first?)"
@@ -953,6 +985,7 @@ cmd_store_install() {
 
 	info "=== 4/4: preview gate -- scratch vs running, informational only, no stamp written ==="
 	local scratch_policy="$STORE_SCRATCH_DIR/etc/selinux/${POLICY_NAME}/policy/policy.35"
+	store_scratch_verify
 	local scratch_fc="$STORE_SCRATCH_DIR/etc/selinux/${POLICY_NAME}/contexts/files/file_contexts"
 	local scratch_homedir="$STORE_SCRATCH_DIR/etc/selinux/${POLICY_NAME}/contexts/files/homedir_template"
 	sudo test -f "$scratch_policy" || die "scratch dry run did not produce $scratch_policy -- something about the scratch layout has changed, investigate before trusting this preview."
@@ -1461,6 +1494,7 @@ cmd_store_sync_dryrun() {
 	echo "=== dryrun 4/4: automatic checks ==="
 	local ok=1
 	local scratch_policy="$STORE_SCRATCH_DIR$STORE_ETC_DIR/policy/policy.35"
+	store_scratch_verify
 	[ -f "$scratch_policy" ] || die "dry run did not produce $scratch_policy"
 
 	info "module count in the scratch store (expect $(store_tree_modules | wc -l)):"
@@ -1673,6 +1707,7 @@ cmd_store_sync_apply() {
 	store_dry_run
 
 	local dryrun_classify dryrun_verdict
+	store_scratch_verify
 	dryrun_classify="$(python3 "$REPO/tools/store_sync_classify.py" "$INSTALLED_POLICY" "$STORE_SCRATCH_DIR$STORE_ETC_DIR/policy/policy.35")"
 	dryrun_verdict="$(head -1 <<< "$dryrun_classify")"
 	echo "$dryrun_classify"
@@ -1808,6 +1843,7 @@ cmd_store_sync_finalize() {
 		info "=== store-sync-finalize: re-verifying the CURRENT live state, writing the marker only if every check passes ==="
 	fi
 	local ok=1 sec_ok scratch_etc="$STORE_SCRATCH_DIR$STORE_ETC_DIR"
+	store_scratch_verify
 
 	echo "=== 1/6: running policy == installed policy (sediff) ==="
 	sec_ok=1
