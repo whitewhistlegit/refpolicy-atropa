@@ -42,6 +42,7 @@
 
 
 /usr/share/system-config-selinux/selinux_server\.py	--	gen_context(system_u:object_r:selinux_dbus_exec_t,s0)
+/usr/share/system-config-selinux/system-config-selinux\.py	--	gen_context(system_u:object_r:selinux_gui_exec_t,s0)
 
 /usr/libexec/selinux/semanage_migrate_store	--	gen_context(system_u:object_r:semanage_exec_t,s0)
 

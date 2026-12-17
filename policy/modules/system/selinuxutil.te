@@ -30,6 +30,10 @@ roleattribute system_r semanage_roles;
 type selinux_config_t;
 files_type(selinux_config_t)
 
+# system-config-selinux is a python script that the polkit action runs through pkexec.
+type selinux_gui_exec_t;
+corecmd_executable_file(selinux_gui_exec_t)
+
 type checkpolicy_t, can_write_binary_policy;
 type checkpolicy_exec_t;
 application_domain(checkpolicy_t, checkpolicy_exec_t)
@@ -780,4 +784,17 @@ optional_policy(`
 optional_policy(`
         unconfined_dontaudit_read_pipes(setfiles_t)
         unconfined_dontaudit_rw_tcp_sockets(setfiles_t)
+')
+
+# system-config-selinux runs through pkexec. From staff_r it runs in sysadm_t.
+optional_policy(`
+	gen_require(`
+		type sysadm_t;
+		role staff_r, sysadm_r;
+	')
+
+	policykit_pkexec_target(selinux_gui_exec_t, sysadm_t, staff_r, sysadm_r)
+
+	# sysadm_t runs the script after the transition.
+	allow sysadm_t selinux_gui_exec_t:file { read_file_perms execute };
 ')
