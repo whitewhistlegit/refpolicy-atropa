@@ -209,6 +209,11 @@ optional_policy(`
 ')
 
 optional_policy(`
+	# fwupd signals (device and update changes) to clients such as Plasma Discover
+	unconfined_dbus_send(fwupd_t)
+')
+
+optional_policy(`
 	systemd_dbus_chat_logind(fwupd_t)
 	systemd_use_logind_fds(fwupd_t)
 	systemd_write_inherited_logind_inhibit_pipes(fwupd_t)
