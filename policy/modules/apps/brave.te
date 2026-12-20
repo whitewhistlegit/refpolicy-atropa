@@ -309,6 +309,11 @@ udev_read_runtime_files(brave_t)
 
 userdom_user_content_access_template(brave, brave_t)
 userdom_dontaudit_list_user_home_dirs(brave_t)
+
+# Expected, keep denied: xdg-settings and xdg-mime (run by brave_t) scan
+# /var/lib/flatpak/exports/share/applications and follow its current symlinks.
+# Brave has no need to read them. Dontaudit only, no access is granted.
+files_dontaudit_read_var_lib_symlinks(brave_t)
 # Debugging. Also on user_tty_device_t if X is started through "startx" for instance
 userdom_use_user_terminals(brave_t)
 userdom_manage_user_certs(brave_t)

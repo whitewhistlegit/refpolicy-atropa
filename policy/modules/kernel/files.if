@@ -6553,6 +6553,25 @@ interface(`files_read_var_lib_symlinks',`
 	read_lnk_files_pattern($1, { var_t var_lib_t }, var_lib_t)
 ')
 
+########################################
+## <summary>
+##	Do not audit attempts to read generic
+##	symbolic links in /var/lib
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain to not audit.
+##	</summary>
+## </param>
+#
+interface(`files_dontaudit_read_var_lib_symlinks',`
+	gen_require(`
+		type var_lib_t;
+	')
+
+	dontaudit $1 var_lib_t:lnk_file read;
+')
+
 # cjp: the next two interfaces really need to be fixed
 # in some way.  They really need their own types.
 
