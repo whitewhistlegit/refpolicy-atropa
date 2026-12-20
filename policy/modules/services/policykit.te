@@ -170,6 +170,16 @@ ps_process_pattern(policykit_auth_t, policykit_domain)
 
 rw_files_pattern(policykit_auth_t, policykit_reload_t, policykit_reload_t)
 
+# pam_faillock runs in the polkit-1 PAM stack of the agent helper (a socket
+# activated system service, for every user). It creates the tally file in
+# /run/faillock and hands it to the user. Without this, wrong polkit passwords
+# do not count toward the faillock lockout.
+auth_create_faillog_files(policykit_auth_t)
+auth_setattr_faillog_files(policykit_auth_t)
+# pam_faillock also tries to hand the new tally to the user. Counting works
+# without it, so do not allow it.
+dontaudit policykit_auth_t self:capability chown;
+
 manage_dirs_pattern(policykit_auth_t, policykit_tmp_t, policykit_tmp_t)
 manage_files_pattern(policykit_auth_t, policykit_tmp_t, policykit_tmp_t)
 files_tmp_filetrans(policykit_auth_t, policykit_tmp_t, { file dir })
