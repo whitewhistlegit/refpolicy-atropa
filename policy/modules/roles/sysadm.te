@@ -1258,6 +1258,14 @@ ifndef(`distro_redhat',`
 
 	optional_policy(`
 		bubblewrap_role(sysadm, sysadm_t, sysadm_r)
+
+		# Root GTK programs load images through glycin, which runs its loaders
+		# in bubblewrap: run the loaders, read the images of the app, and map the
+		# frame memfd.
+		libs_exec_lib_files(sysadm_bubblewrap_t)
+		files_read_usr_files(sysadm_bubblewrap_t)
+		userdom_rw_user_tmpfs_files(sysadm_bubblewrap_t)
+		userdom_map_user_tmpfs_files(sysadm_bubblewrap_t)
 	')
 
 	optional_policy(`

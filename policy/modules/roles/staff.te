@@ -102,6 +102,10 @@ optional_policy(`
 	dontaudit policykit_pkexec_t staff_systemd_t:fd use;
 	allow staff_systemd_t policykit_pkexec_t:process { signal sigkill signull };
 	ps_process_pattern(staff_systemd_t, policykit_pkexec_t)
+
+	# pkexec started from a launcher unit has the user manager as its parent
+	# and reads its /proc state (system-config-selinux from the desktop).
+	ps_process_pattern(policykit_pkexec_t, staff_systemd_t)
 ')
 
 # Atropa checks that its helper is executable. staff_t cannot run it directly.
