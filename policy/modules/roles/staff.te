@@ -114,6 +114,10 @@ optional_policy(`
 	policykit_stream_connect_agent_helper(staff_t)
 ')
 
+# The system Flatpak appstream catalogue is reached through a symlink in
+# /var/lib/flatpak. Without this, Discover shows no system catalogue.
+files_read_var_lib_symlinks(staff_t)
+
 optional_policy(`
 	postgresql_role(staff, staff_t, staff_application_exec_domain, staff_r)
 ')
