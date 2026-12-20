@@ -502,6 +502,10 @@ ifdef(`init_systemd', `
 	systemd_stream_connect_userdb(nsswitch_domain)
 	systemd_stream_connect_homed(nsswitch_domain)
 	systemd_stream_connect_nsresourced(nsswitch_domain)
+
+	# Every nsswitch client probes the io.systemd.Machine userdb socket too.
+	# Machined is not a user database for these domains: stay denied, no noise.
+	systemd_dontaudit_connect_machined(nsswitch_domain)
 ')
 
 optional_policy(`
