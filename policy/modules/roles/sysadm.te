@@ -60,6 +60,10 @@ mls_process_read_all_levels(sysadm_t)
 
 selinux_read_policy(sysadm_t)
 
+# Partition editors (gparted) started from sysadm_r need raw access to the
+# fixed disks.
+storage_raw_rw_fixed_disk(sysadm_t)
+
 ubac_process_exempt(sysadm_t)
 ubac_file_exempt(sysadm_t)
 ubac_fd_exempt(sysadm_t)
