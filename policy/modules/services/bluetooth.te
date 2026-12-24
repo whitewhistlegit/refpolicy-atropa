@@ -145,6 +145,10 @@ optional_policy(`
 	dbus_connect_system_bus(bluetooth_t)
 	init_dbus_send_script(bluetooth_t)
 
+	gen_require(`
+		type init_t;
+	')
+
 	# PropertiesChanged (RSSI etc.) broadcasts on the system bus land on
 	# every subscriber including PID1, which never consumes them but still
 	# triggers a send_msg check. Confirmed via busctl monitor: pure BLE
