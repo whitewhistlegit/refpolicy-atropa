@@ -1387,11 +1387,13 @@ interface(`systemd_dbus_chat_homed',`
 #
 interface(`systemd_stream_connect_homed',`
 	gen_require(`
-		type systemd_homed_t;
+		type systemd_homed_t, systemd_homed_runtime_t;
 		type systemd_userdbd_runtime_t;
 	')
 
-	stream_connect_pattern($1, systemd_userdbd_runtime_t, systemd_userdbd_runtime_t, systemd_homed_t)
+	# homed creates io.systemd.Home in the userdb directory with its own
+	# type (the filetrans in systemd.te), not the type of the directory.
+	stream_connect_pattern($1, systemd_userdbd_runtime_t, systemd_homed_runtime_t, systemd_homed_t)
 ')
 
 ########################################
@@ -2208,6 +2210,30 @@ interface(`systemd_list_journal_dirs',`
 	')
 
 	list_dirs_pattern($1, systemd_journal_t, systemd_journal_t)
+')
+
+########################################
+## <summary>
+##	Execute journalctl in the caller domain.
+## </summary>
+## <desc>
+##	<p>
+##	Reading the journal also needs systemd_read_journal_files().
+##	</p>
+## </desc>
+## <param name="domain">
+##	<summary>
+##	Domain allowed to execute journalctl.
+##	</summary>
+## </param>
+#
+interface(`systemd_exec_journalctl',`
+	gen_require(`
+		type systemd_journalctl_exec_t;
+	')
+
+	corecmd_search_bin($1)
+	can_exec($1, systemd_journalctl_exec_t)
 ')
 
 ########################################

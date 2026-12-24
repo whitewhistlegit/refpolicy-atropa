@@ -1,0 +1,359 @@
+policy_module(belladonna)
+
+########################################
+#
+# Belladonna is a root system-management daemon (accounts, firewall, services, SELinux,
+# packages, integrity, containers, diagnostics, compliance) with a hash-chained security log, and a
+# separate web console that listens on the loopback only and talks to the daemon over a unix socket.
+#
+# THIS MODULE LIMITS A BUG OR A STOLEN TOKEN TO THE POWERS LISTED BELOW; it cannot make those powers
+# smaller than the job of the product. Every root-equivalent widening is marked "WIDENING Wn" at the rule
+# that grants it, and listed once more here (the repository is public):
+#
+#   W1  Jobs (package, integrity, the SELinux revert timer) are started as transient systemd units.
+#       The right to start them lets belladonna_t make PID 1 run a command line as root outside any
+#       Belladonna domain. The daemon builds those command lines from compiled constants.
+#   W2  Accounts: transitions to useradd_t, groupadd_t and passwd_t create, delete and disable any
+#       account and change group membership.
+#   W3  Account state: /etc/shadow is readable (password hashes).
+#   W4  Firewall: nft runs in iptables_t (iptables_domtrans), which can rewrite all nft rules.
+#   W5  Units: any unit can be started, stopped, enabled and disabled.
+#   W6  MAC: setenforce (unconditional, see below), and under belladonna_mac_admin: booleans,
+#       modules and relabelling through semanage_t and setfiles_t.
+#   W7  Containers (belladonna_containers): the rootful podman API socket can start a privileged
+#       container with the host mounted.
+#   W8  Reads: most of /etc, /proc and /sys, the journal and the audit log (diagnostics and
+#       compliance rule files name the files they read).
+#   W9  The login domain that runs belladonna-daemon bootstrap-admin (see belladonna_run).
+#
+# SEPARATE DECISION: belladonna_admin(sysadm_t, sysadm_r) is called from sysadm.te (the module of
+# the administrator domain), not from here. This module only exports the interface.
+#
+# No audit2allow output is used anywhere in this module: each rule is an interface call, or a raw
+# rule with the Belladonna method that needs it named in a comment.
+
+########################################
+#
+# Declarations
+#
+
+## <desc>
+##	<p>
+##	Allow the Belladonna daemon to administer SELinux booleans, policy modules and file labels
+##	(setsebool, semodule, setfiles). Turning the policy enforcing mode on and off is NOT
+##	controlled by this tunable: its interface cannot be used in a conditional.
+##	</p>
+## </desc>
+gen_tunable(belladonna_mac_admin, true)
+
+## <desc>
+##	<p>
+##	Allow the Belladonna daemon to use the rootful container engine API socket (the container
+##	methods). The API can start privileged containers: this is root-equivalent.
+##	</p>
+## </desc>
+gen_tunable(belladonna_containers, false)
+
+type belladonna_etc_t;
+files_config_file(belladonna_etc_t)
+
+type belladonna_log_t;
+logging_log_file(belladonna_log_t)
+
+type belladonna_runtime_t;
+files_runtime_file(belladonna_runtime_t)
+
+# a security file: not part of the file sets that package managers, ftp and file-sharing servers
+# and other generic administration rules manage
+type belladonna_siem_t;
+files_security_file(belladonna_siem_t)
+
+# the state of the integrity jobs: the AIDE database, its new copy, the report. AIDE (aide_t, a job of the daemon, W1) writes
+# here. It is a security file: the integrity baseline stays out of the broad "all files" grants. The interface
+# belladonna_rw_aide_state gives aide_t its part; Atropa calls it from aide.te.
+type belladonna_aide_var_lib_t;
+files_security_file(belladonna_aide_var_lib_t)
+
+type belladonna_t;
+type belladonna_exec_t;
+init_daemon_domain(belladonna_t, belladonna_exec_t)
+
+type belladonna_ui_t;
+type belladonna_ui_exec_t;
+init_daemon_domain(belladonna_ui_t, belladonna_ui_exec_t)
+
+type belladonna_ui_runtime_t;
+files_runtime_file(belladonna_ui_runtime_t)
+
+type belladonna_unit_t;
+init_unit_file(belladonna_unit_t)
+
+# the token table lives here: a security file as well
+type belladonna_var_lib_t;
+files_security_file(belladonna_var_lib_t)
+
+########################################
+#
+# belladonna_t (the daemon) local policy
+#
+
+# kill: signal the programs it started (the process timeout). chown, fowner, fsetid: the group and the
+# setgid mode of its socket directory. dac_read_search: read what root-owned 0700 directories of other accounts hold when it
+# looks at accounts. The set is narrowed or extended from denials seen in the test VM.
+# sys_ptrace: reading /proc/<pid>/ns/* and the like of processes of other domains (the lockout guard and the
+# diagnostics compare namespaces and see what holds the account databases); it grants no ptrace permission
+# on any domain. WIDENING W8: read only.
+allow belladonna_t self:capability { chown dac_read_search fowner fsetid kill sys_ptrace };
+allow belladonna_t self:process { fork getsched setsched sigkill signal sigchld };
+allow belladonna_t self:fifo_file rw_fifo_file_perms;
+allow belladonna_t self:unix_dgram_socket create_socket_perms;
+allow belladonna_t self:unix_stream_socket { create_stream_socket_perms connectto };
+
+# /etc/belladonna: the config, the compliance rule files and the integrity config. Read only: only
+# the administrator interface writes them.
+list_dirs_pattern(belladonna_t, belladonna_etc_t, belladonna_etc_t)
+read_files_pattern(belladonna_t, belladonna_etc_t, belladonna_etc_t)
+
+# /var/lib/belladonna: the token table, the job and pending-revert records, the compliance state and
+# the uid mark; written by the daemon only. A temporary file is renamed over each of them.
+manage_dirs_pattern(belladonna_t, belladonna_var_lib_t, belladonna_var_lib_t)
+manage_files_pattern(belladonna_t, belladonna_var_lib_t, belladonna_var_lib_t)
+filetrans_pattern(belladonna_t, belladonna_var_lib_t, belladonna_siem_t, dir, "siem")
+
+# /var/lib/belladonna/aide: the daemon creates the directory, reads the database and the report, and installs a new database
+# with a rename (aide.db.new.gz over aide.db.gz, the old one kept as aide.db.prev.gz) and removes files it replaces
+manage_dirs_pattern(belladonna_t, belladonna_aide_var_lib_t, belladonna_aide_var_lib_t)
+manage_files_pattern(belladonna_t, belladonna_aide_var_lib_t, belladonna_aide_var_lib_t)
+filetrans_pattern(belladonna_t, belladonna_var_lib_t, belladonna_aide_var_lib_t, dir, "aide")
+
+# the security log store: segments and the cursor; the directory is locked while the ingest runs.
+# Written by nothing but belladonna_t (see the interfaces: others get read access only).
+manage_dirs_pattern(belladonna_t, belladonna_siem_t, belladonna_siem_t)
+manage_files_pattern(belladonna_t, belladonna_siem_t, belladonna_siem_t)
+
+# /var/log/belladonna/audit.log: appended and fsync-ed, read back by audit.query and the log ingest. The file
+# is opened O_APPEND, so append is all the MAC needs: no write permission on the file (append only), and it is
+# never deleted or renamed. When an append fails half way the daemon tries to cut the file back
+# (ftruncate); without write that is refused and the daemon takes the other path of audit.rs
+# (needs_newline: the next record starts on a new line), which is a designed fallback, not a degraded state.
+allow belladonna_t belladonna_log_t:dir { add_name getattr lock open read search write };
+allow belladonna_t belladonna_log_t:file { append create getattr lock open read setattr };
+
+# /run/belladonna/s: the group socket the console and local clients connect to; it is created at
+# start (a stale one is unlinked) and its group is set.
+manage_dirs_pattern(belladonna_t, belladonna_runtime_t, belladonna_runtime_t)
+manage_sock_files_pattern(belladonna_t, belladonna_runtime_t, belladonna_runtime_t)
+
+# a flock on the directory of the store, and the figures of the file system it is on (the free
+# space floor)
+fs_getattr_xattr_fs(belladonna_t)
+
+# accounts: account.add, account.remove, account.set_disabled, account.set_admin (useradd, userdel,
+# gpasswd, chage). WIDENING W2: these programs run in their own domains and can create, delete
+# and disable any account and change any group membership, wheel included.
+usermanage_domtrans_groupadd(belladonna_t)
+usermanage_domtrans_passwd(belladonna_t)
+usermanage_domtrans_useradd(belladonna_t)
+
+# WIDENING W3: account state (expiry, locks) is read from /etc/shadow.
+auth_read_shadow(belladonna_t)
+auth_use_nsswitch(belladonna_t)
+
+# every backend runs programs that carry no domain of their own in this policy (getent, getsebool,
+# setenforce, ausearch, gzip, systemctl, hostnamectl, timedatectl, busctl, podman-remote, nft...).
+corecmd_exec_bin(belladonna_t)
+
+# the diagnostics and compliance methods read system state: /proc, /sys, the mounts, sysctls, the
+# journal; compliance rule files name the /etc files they check. WIDENING W8: read only.
+dev_read_sysfs(belladonna_t)
+dev_read_urand(belladonna_t)
+domain_read_all_domains_state(belladonna_t)
+files_read_config_files(belladonna_t)
+files_read_etc_files(belladonna_t)
+files_read_etc_runtime_files(belladonna_t)
+miscfiles_read_generic_certs(belladonna_t)
+files_read_usr_files(belladonna_t)
+files_search_spool(belladonna_t)
+files_read_var_lib_files(belladonna_t)
+# W8: pacman reads package files in its cache (/var/cache/pacman/pkg is var_t here). The run showed only getattr; no
+# getattr-only interface for var_t files exists, so the read interface is used.
+files_read_var_files(belladonna_t)
+fs_getattr_all_fs(belladonna_t)
+fs_list_cgroup_dirs(belladonna_t)
+fs_read_cgroup_files(belladonna_t)
+kernel_read_all_sysctls(belladonna_t)
+kernel_read_network_state(belladonna_t)
+kernel_read_system_state(belladonna_t)
+logging_read_audit_config(belladonna_t)
+logging_read_audit_log(belladonna_t)
+logging_search_logs(belladonna_t)
+userdom_search_user_runtime_root(belladonna_t)
+miscfiles_read_localization(belladonna_t)
+sysnet_read_config(belladonna_t)
+systemd_read_journal_files(belladonna_t)
+systemd_read_logind_state(belladonna_t)
+
+optional_policy(`
+	# account.*: whether an account lingers is a file in /var/lib/systemd/linger. No interface of the systemd
+	# module gives this (asked of its owner); read only.
+	gen_require(`
+		type systemd_logind_var_lib_t;
+	')
+
+	allow belladonna_t systemd_logind_var_lib_t:dir { getattr open read search };
+	allow belladonna_t systemd_logind_var_lib_t:file { getattr open read };
+')
+
+optional_policy(`
+	# account.* looks at the mail spool of an account
+	mta_list_spool(belladonna_t)
+	mta_getattr_spool(belladonna_t)
+')
+
+# diagnostics.get_denials and the audit reader: ausearch maps the audit log files (map is not part of
+# the read interface)
+optional_policy(`
+	gen_require(`
+		type auditd_etc_t, auditd_log_t;
+	')
+
+	allow belladonna_t { auditd_etc_t auditd_log_t }:file map;
+')
+
+optional_policy(`
+	# diagnostics.get_journal_summary runs journalctl, which has a label of its own here. Until the
+	# systemd module has an interface for it (systemd_exec_journalctl, asked of its owner) the
+	# program is executed in this domain with a raw rule. W8: read only.
+	gen_require(`
+		type systemd_journalctl_exec_t;
+	')
+
+	can_exec(belladonna_t, systemd_journalctl_exec_t)
+')
+
+# service.*, system.*: systemctl, hostnamectl, timedatectl and busctl talk to PID 1 and to the
+# bus. WIDENING W5: any unit can be started, stopped, enabled and disabled.
+# WIDENING W9: bootstrap-admin and init-account-mark run in this domain (belladonna_run) on the terminal of
+# the administrator, which hands over its terminal and the descriptors of its shell.
+domain_use_interactive_fds(belladonna_t)
+userdom_use_inherited_user_terminals(belladonna_t)
+
+dbus_system_bus_client(belladonna_t)
+init_dbus_chat(belladonna_t)
+init_list_unit_dirs(belladonna_t)
+init_disable(belladonna_t)
+init_enable(belladonna_t)
+init_get_system_status(belladonna_t)
+init_reload(belladonna_t)
+init_search_var_lib_dirs(belladonna_t)
+init_read_generic_units_files(belladonna_t)
+init_manage_all_units(belladonna_t)
+init_read_state(belladonna_t)
+init_stream_connect(belladonna_t)
+init_start_system(belladonna_t)
+init_stop_system(belladonna_t)
+systemd_dbus_chat_hostnamed(belladonna_t)
+systemd_exec_systemctl(belladonna_t)
+
+# firewall.*: nft has a domain of its own in this layer (iptables_exec_t), so it runs there, not here.
+# WIDENING W4: iptables_t can rewrite all nft rules (net_admin, the netfilter netlink socket).
+optional_policy(`
+	iptables_domtrans(belladonna_t)
+')
+
+# WIDENING W1: package, integrity and the SELinux revert timer are started with systemd-run, as
+# transient units. The right to start units makes belladonna_t able to make PID 1 run any command
+# line as root, in whatever domain init gives a transient unit. Replacing systemd-run by fixed
+# template units (so that only belladonna_unit_t units can be started) is a separate product item.
+
+# mac.*: the read side. The daemon asks the kernel whether the domain a revert timer would run in
+# may setenforce (selinuxfs access and create), reads the context of PID 1, the booleans and the file
+# contexts, and the SELinux config.
+selinux_compute_access_vector(belladonna_t)
+selinux_compute_create_context(belladonna_t)
+selinux_get_all_booleans(belladonna_t)
+selinux_get_enforce_mode(belladonna_t)
+selinux_getattr_fs(belladonna_t)
+selinux_read_policy(belladonna_t)
+seutil_read_config(belladonna_t)
+seutil_read_file_contexts(belladonna_t)
+
+# WIDENING W6: mac.set_mode runs setenforce. Only this interface (a typeattribute) can grant it, and
+# it cannot sit in a conditional: the permission is not controlled by belladonna_mac_admin. The
+# daemon itself refuses a mode change without a proven revert timer; the policy cannot enforce that.
+selinux_set_enforce_mode(belladonna_t)
+
+tunable_policy(`belladonna_mac_admin',`
+	# WIDENING W6: set any boolean, load and remove modules (setsebool, semodule: they run in
+	# semanage_t, which holds those rights), relabel (setfiles in setfiles_t)
+	seutil_domtrans_semanage(belladonna_t)
+	seutil_domtrans_setfiles(belladonna_t)
+')
+
+optional_policy(`
+	tunable_policy(`belladonna_containers',`
+		# WIDENING W7: containers.* talk to the rootful podman API socket (podman-remote).
+		container_stream_connect_system_engine(belladonna_t)
+		# podman-remote is a client the daemon runs without a domain change: it stats its own user namespace file, asks for its capabilities and
+		# looks for the containers configuration of the user it runs as (root: /root/.config). Seen in run7 (Enforcing, tunable on).
+		fs_getattr_nsfs_files(belladonna_t)
+		allow belladonna_t self:process getcap;
+		xdg_search_config_dirs(belladonna_t)
+		# podman-remote probes for an unshare/mount (a user namespace of its own) and falls back when it is refused: the call works without it.
+		# Never allowed (sys_admin); not audited, so that every containers call does not leave a denial.
+		dontaudit belladonna_t self:capability sys_admin;
+	')
+')
+
+optional_policy(`
+	# system.set_ntp: timedatectl asks systemd-timedated over the bus
+	ntp_dbus_chat(belladonna_t)
+')
+
+optional_policy(`
+	# integrity.*: the daemon looks at the AIDE binary before it trusts it (owner and mode: a getattr). systemd-run also checks the path
+	# with access(X_OK), which asks for execute: that is not allowed (without execute_no_trans nothing can be run here) and not audited.
+	# The aide module has no interface for either, so these are raw rules. The daemon does not read the host AIDE files (aide_db_t, aide_log_t):
+	# the database and the report are in /var/lib/belladonna/aide (see belladonna_aide_var_lib_t).
+	gen_require(`
+		type aide_exec_t;
+	')
+
+	allow belladonna_t aide_exec_t:file getattr;
+	dontaudit belladonna_t aide_exec_t:file execute;
+')
+
+########################################
+#
+# belladonna_ui_t (the console) local policy
+#
+# The console is a Python program with no power of its own: it listens on the loopback, holds a
+# per-run key and sessions in memory, and passes calls to the daemon over the group socket. It may
+# read its own code and map the language runtime, write its key file, bind its port and connect to
+# the socket of the daemon. Nothing else: no capability, no file of the daemon, no execution of any
+# other program, no outbound connection.
+
+allow belladonna_ui_t self:process { fork getsched setsched signal sigchld };
+allow belladonna_ui_t self:fifo_file rw_fifo_file_perms;
+allow belladonna_ui_t self:tcp_socket { create_stream_socket_perms };
+allow belladonna_ui_t self:unix_stream_socket create_stream_socket_perms;
+
+# the access key file in /run/belladonna-ui (created by the RuntimeDirectory= setting of the unit,
+# with the runtime type of the console)
+manage_dirs_pattern(belladonna_ui_t, belladonna_ui_runtime_t, belladonna_ui_runtime_t)
+manage_files_pattern(belladonna_ui_t, belladonna_ui_runtime_t, belladonna_ui_runtime_t)
+
+belladonna_stream_connect(belladonna_ui_t)
+
+corecmd_mmap_bin_files(belladonna_ui_t)
+corenet_tcp_bind_belladonna_port(belladonna_ui_t)
+corenet_tcp_bind_generic_node(belladonna_ui_t)
+dev_read_urand(belladonna_ui_t)
+files_read_etc_files(belladonna_ui_t)
+files_read_usr_files(belladonna_ui_t)
+kernel_read_system_state(belladonna_ui_t)
+libs_read_lib_files(belladonna_ui_t)
+miscfiles_read_localization(belladonna_ui_t)
+miscfiles_read_generic_certs(belladonna_ui_t)
+miscfiles_search_generic_cert_dirs(belladonna_ui_t)
+sysnet_read_config(belladonna_ui_t)

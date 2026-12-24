@@ -616,8 +616,9 @@ ifdef(`init_systemd',`
 	')
 
 	optional_policy(`
-		# to run aide --check from a systemd timer
-		aide_domtrans(init_t)
+		# to run aide --check from a systemd timer, also from units
+		# with NoNewPrivileges=yes (the Belladonna integrity jobs)
+		aide_nnp_domtrans(init_t)
 	')
 
 	optional_policy(`

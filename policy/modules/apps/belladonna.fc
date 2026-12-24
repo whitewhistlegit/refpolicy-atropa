@@ -1,0 +1,20 @@
+# Belladonna: a root system-management daemon and its loopback web console.
+# Only the default paths are labelled. The config keys siem_dir, socket_path, audit_path and token_table,
+# and the --key-file option of the console, can name other paths: those need file context entries of
+# their own (the same types).
+
+/etc/belladonna(/.*)?	gen_context(system_u:object_r:belladonna_etc_t,s0)
+
+/run/belladonna(/.*)?	gen_context(system_u:object_r:belladonna_runtime_t,s0)
+/run/belladonna-ui(/.*)?	gen_context(system_u:object_r:belladonna_ui_runtime_t,s0)
+
+/usr/bin/belladonna-daemon	--	gen_context(system_u:object_r:belladonna_exec_t,s0)
+/usr/bin/belladonna-ui	--	gen_context(system_u:object_r:belladonna_ui_exec_t,s0)
+
+/usr/lib/systemd/system/belladonna(-ui)?\.service	--	gen_context(system_u:object_r:belladonna_unit_t,s0)
+
+/var/lib/belladonna(/.*)?	gen_context(system_u:object_r:belladonna_var_lib_t,s0)
+/var/lib/belladonna/aide(/.*)?	gen_context(system_u:object_r:belladonna_aide_var_lib_t,s0)
+/var/lib/belladonna/siem(/.*)?	gen_context(system_u:object_r:belladonna_siem_t,s0)
+
+/var/log/belladonna(/.*)?	gen_context(system_u:object_r:belladonna_log_t,s0)
