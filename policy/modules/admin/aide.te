@@ -62,6 +62,10 @@ init_rw_inherited_stream_socket(aide_t)
 kernel_read_kernel_sysctls(aide_t)
 kernel_getattr_proc(aide_t)
 
+# aide 0.19 calls fstatfs() on every file it checks (file system type);
+# without this each call is a logged denial, about 800k per run
+fs_getattr_all_fs(aide_t)
+
 logging_send_audit_msgs(aide_t)
 logging_send_syslog_msg(aide_t)
 
@@ -69,6 +73,12 @@ userdom_use_user_terminals(aide_t)
 
 tunable_policy(`aide_mmap_files',`
 	files_map_non_auth_files(aide_t)
+')
+
+optional_policy(`
+	# Belladonna integrity jobs write their AIDE database and report
+	# under /var/lib/belladonna/aide
+	belladonna_rw_aide_state(aide_t)
 ')
 
 optional_policy(`

@@ -1,0 +1,256 @@
+## <summary>Belladonna: a root system-management daemon and its loopback web console.</summary>
+
+########################################
+## <summary>
+##	Manage the Belladonna configuration files.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_manage_config_files',`
+	gen_require(`
+		type belladonna_etc_t;
+	')
+
+	files_search_etc($1)
+	manage_dirs_pattern($1, belladonna_etc_t, belladonna_etc_t)
+	manage_files_pattern($1, belladonna_etc_t, belladonna_etc_t)
+')
+
+########################################
+## <summary>
+##	Execute the Belladonna daemon in the Belladonna daemon domain (for example
+##	belladonna-daemon bootstrap-admin).
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed to transition.
+##	</summary>
+## </param>
+#
+interface(`belladonna_domtrans',`
+	gen_require(`
+		type belladonna_t, belladonna_exec_t;
+	')
+
+	corecmd_search_bin($1)
+	domtrans_pattern($1, belladonna_exec_t, belladonna_t)
+')
+
+########################################
+## <summary>
+##	Execute the Belladonna daemon in the Belladonna daemon domain, and allow the
+##	specified role the daemon domain.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed to transition.
+##	</summary>
+## </param>
+## <param name="role">
+##	<summary>
+##	Role allowed access.
+##	</summary>
+## </param>
+## <rolecap/>
+#
+interface(`belladonna_run',`
+	gen_require(`
+		type belladonna_t;
+	')
+
+	belladonna_domtrans($1)
+	role $2 types belladonna_t;
+')
+
+########################################
+## <summary>
+##	Read the Belladonna audit log.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_read_log_files',`
+	gen_require(`
+		type belladonna_log_t;
+	')
+
+	logging_search_logs($1)
+	list_dirs_pattern($1, belladonna_log_t, belladonna_log_t)
+	read_files_pattern($1, belladonna_log_t, belladonna_log_t)
+')
+
+########################################
+## <summary>
+##	Read the Belladonna configuration files.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_read_config_files',`
+	gen_require(`
+		type belladonna_etc_t;
+	')
+
+	files_search_etc($1)
+	list_dirs_pattern($1, belladonna_etc_t, belladonna_etc_t)
+	read_files_pattern($1, belladonna_etc_t, belladonna_etc_t)
+')
+
+########################################
+## <summary>
+##	Read the files of the Belladonna security log store (segments and cursor). Nothing gets this
+##	by default: only a monitoring or verification role should be given it. The store is written by
+##	the Belladonna daemon only.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_read_siem_files',`
+	gen_require(`
+		type belladonna_siem_t, belladonna_var_lib_t;
+	')
+
+	files_search_var_lib($1)
+	allow $1 belladonna_var_lib_t:dir search_dir_perms;
+	list_dirs_pattern($1, belladonna_siem_t, belladonna_siem_t)
+	read_files_pattern($1, belladonna_siem_t, belladonna_siem_t)
+')
+
+########################################
+## <summary>
+##	Read and write the state of the Belladonna integrity jobs (/var/lib/belladonna/aide): the
+##	AIDE database, its new copy and the report. Create files and write them, nothing more: no
+##	unlink, no rename. For the AIDE domain (aide_t), which runs the jobs of the daemon.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_rw_aide_state',`
+	gen_require(`
+		type belladonna_var_lib_t, belladonna_aide_var_lib_t;
+	')
+
+	files_search_var_lib($1)
+	allow $1 belladonna_var_lib_t:dir search_dir_perms;
+	allow $1 belladonna_aide_var_lib_t:dir { search add_name write };
+	allow $1 belladonna_aide_var_lib_t:file { create open read write getattr };
+')
+
+########################################
+## <summary>
+##	Read the access key file of the Belladonna web console (/run/belladonna-ui/url).
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_read_ui_runtime_files',`
+	gen_require(`
+		type belladonna_ui_runtime_t;
+	')
+
+	files_search_runtime($1)
+	list_dirs_pattern($1, belladonna_ui_runtime_t, belladonna_ui_runtime_t)
+	read_files_pattern($1, belladonna_ui_runtime_t, belladonna_ui_runtime_t)
+')
+
+########################################
+## <summary>
+##	Connect to the Belladonna daemon over its group socket.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_stream_connect',`
+	gen_require(`
+		type belladonna_t, belladonna_runtime_t;
+	')
+
+	files_search_runtime($1)
+	stream_connect_pattern($1, belladonna_runtime_t, belladonna_runtime_t, belladonna_t)
+')
+
+########################################
+## <summary>
+##	Connect to the port of the Belladonna web console (tcp, loopback).
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+#
+interface(`belladonna_tcp_connect_console',`
+	corenet_tcp_connect_belladonna_port($1)
+')
+
+########################################
+## <summary>
+##	All of the rules required to administrate Belladonna.
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access.
+##	</summary>
+## </param>
+## <param name="role">
+##	<summary>
+##	Role allowed access.
+##	</summary>
+## </param>
+## <rolecap/>
+#
+interface(`belladonna_admin',`
+	gen_require(`
+		type belladonna_t, belladonna_ui_t;
+		type belladonna_etc_t, belladonna_log_t, belladonna_runtime_t;
+		type belladonna_siem_t, belladonna_ui_runtime_t, belladonna_unit_t;
+		type belladonna_var_lib_t, belladonna_aide_var_lib_t;
+	')
+
+	allow $1 { belladonna_t belladonna_ui_t }:process { ptrace signal_perms };
+	ps_process_pattern($1, { belladonna_t belladonna_ui_t })
+
+	belladonna_run($1, $2)
+
+	# both units have one type, so one call covers the daemon and the console
+	init_startstop_service($1, $2, belladonna_t, belladonna_unit_t, belladonna_unit_t)
+
+	files_search_etc($1)
+	admin_pattern($1, belladonna_etc_t)
+
+	logging_search_logs($1)
+	admin_pattern($1, belladonna_log_t)
+
+	files_search_runtime($1)
+	admin_pattern($1, belladonna_runtime_t)
+	admin_pattern($1, belladonna_ui_runtime_t)
+
+	files_search_var_lib($1)
+	admin_pattern($1, belladonna_var_lib_t)
+	admin_pattern($1, belladonna_aide_var_lib_t)
+
+	# the security log store: the administrator reads it, nothing writes it but the daemon
+	belladonna_read_siem_files($1)
+')
