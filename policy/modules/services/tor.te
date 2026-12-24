@@ -176,4 +176,7 @@ sysnet_read_config(tor_pt_t)
 optional_policy(`
 	systemd_list_userdb_runtime_dirs(tor_pt_t)
 	systemd_stream_connect_homed(tor_pt_t)
+	# the other userdb sockets (nsswitch probes them); the homed call above
+	# now only covers the homed socket
+	systemd_stream_connect_userdb(tor_pt_t)
 ')
