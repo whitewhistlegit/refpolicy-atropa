@@ -235,6 +235,9 @@ ifdef(`distro_gentoo',`
 /usr/lib/NetworkManager/dispatcher\.d(/.*)? gen_context(system_u:object_r:bin_t,s0)
 /usr/lib/NetworkManager/nm-.*	--	gen_context(system_u:object_r:bin_t,s0)
 /usr/lib/networkmanager/nm-.*	--	gen_context(system_u:object_r:bin_t,s0)
+# Arch installs the NetworkManager helpers directly in /usr/lib (nm-dispatcher, nm-priv-helper,
+# nm-dhcp-helper, nm-daemon-helper, nm-libnm-helper, nm-initrd-generator)
+/usr/lib/nm-.*			--	gen_context(system_u:object_r:bin_t,s0)
 /usr/lib/news/bin(/.*)?			gen_context(system_u:object_r:bin_t,s0)
 /usr/lib/nspluginwrapper/np.*		gen_context(system_u:object_r:bin_t,s0)
 /usr/lib/nut/.*			--	gen_context(system_u:object_r:bin_t,s0)
