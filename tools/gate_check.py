@@ -41,6 +41,7 @@ ALLOWED_SECTIONS = {
     "Auditallow Rules",
     "Neverallow Rules",  # these only restrict what's checkable at compile time
     "Types",
+    "Type Attributes",  # members added to an attribute: the rules it brings are compared in Allow Rules etc.
     "Booleans",
     "Permissive Types",
 }
@@ -81,6 +82,21 @@ def run_sediff(running, build):
         print(proc.stderr, file=sys.stderr)
         sys.exit(1)
     return proc.stdout
+
+
+def query_constraint_names(*policies):
+    """Every identifier in the constrain/mlsconstrain/validatetrans statements of the given
+    policies (seinfo). Returns None if seinfo fails for any of them (callers fail closed)."""
+    names = set()
+    for pol in policies:
+        for opt in ("--constrain", "--validatetrans"):
+            proc = subprocess.run(["seinfo", opt, "-x", pol], capture_output=True, text=True)
+            if proc.returncode != 0:
+                return None
+            for line in proc.stdout.splitlines():
+                if re.match(r"^\s*(mls)?(constrain|validatetrans)\b", line):
+                    names |= set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", line))
+    return names
 
 
 def _match_any_header(line):
@@ -164,7 +180,10 @@ def section_body(full_text, section_name):
     return "\n".join(lines[last_start:end])
 
 
-def classify(full_text):
+def classify(full_text, constraint_names=None):
+    """constraint_names: set of every identifier used in a constrain/mlsconstrain/validatetrans
+    of the running or the build policy, or None when it could not be queried. It is only needed
+    when the Type Attributes section changed (fail closed on None)."""
     reasons = []
     seen = {}
     for name, added, removed, modified in find_header_positions(full_text):
@@ -191,6 +210,26 @@ def classify(full_text):
             if REMOVED_PERM_IN_BRACES_RE.search(body):
                 reasons.append(f"{name}: a Modified rule has a removed permission "
                                 "(a bare -perm token)")
+        elif name == "Type Attributes" and total > 0:
+            body = section_body(full_text, name)
+            if constraint_names is None:
+                reasons.append(f"{name}: changed, but the constraints of the policies could not "
+                                "be queried (fail closed)")
+            else:
+                touched = set()
+                for line in body.splitlines():
+                    if re.match(r"^\s*[*+-]\s", line):
+                        touched |= set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", line))
+                hit = sorted(touched & constraint_names)
+                if hit:
+                    reasons.append(f"{name}: a changed attribute or type is named in a "
+                                    f"constrain/validatetrans ({', '.join(hit[:6])}): adding a "
+                                    "member can add a restriction")
+            for line in body.splitlines():
+                if REMOVED_ATTR_LINE_RE.match(line) or REMOVED_IN_STAR_LINE_RE.search(line):
+                    reasons.append(f"{name}: an attribute lost a member type "
+                                    "(a 'Removed ...' entry or a '- type' line)")
+                    break
         elif name == "Types" and total > 0:
             # sediff 4.7.1 has no separate "Permissive Types" section --
             # a permissive removal shows up only as a `* name (...Removed
@@ -226,7 +265,10 @@ def main():
         sys.exit(2)
     running, build = sys.argv[1], sys.argv[2]
     full_text = run_sediff(running, build)
-    reasons = classify(full_text)
+    names = set()
+    if re.search(r"^Type Attributes \((?!0 Added, 0 Removed, 0 Modified)", full_text, re.M):
+        names = query_constraint_names(running, build)
+    reasons = classify(full_text, names)
     if reasons:
         print("NON-ADDITIVE")
         for r in reasons:
