@@ -39,9 +39,13 @@ corecmd_exec_bin(accountsd_t)
 
 dev_read_sysfs(accountsd_t)
 
+# /etc/machine-id: the daemon aborts without it
+files_read_etc_runtime_files(accountsd_t)
 files_read_mnt_files(accountsd_t)
 files_read_usr_files(accountsd_t)
 files_watch_etc_dirs(accountsd_t)
+# watch on /usr/share/accountsservice/interfaces
+files_watch_usr_dirs(accountsd_t)
 
 fs_getattr_xattr_fs(accountsd_t)
 fs_list_inotifyfs(accountsd_t)
@@ -52,6 +56,8 @@ auth_read_login_records(accountsd_t)
 auth_read_shadow(accountsd_t)
 
 init_search_units(accountsd_t)
+# /etc/systemd/system/display-manager.service link
+init_read_generic_units_symlinks(accountsd_t)
 
 miscfiles_read_localization(accountsd_t)
 
@@ -76,6 +82,10 @@ optional_policy(`
 
 optional_policy(`
 	unconfined_dbus_send(accountsd_t)
+')
+
+optional_policy(`
+	xdg_search_cache_dirs(accountsd_t)
 ')
 
 optional_policy(`
