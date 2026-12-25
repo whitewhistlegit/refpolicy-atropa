@@ -14,6 +14,18 @@ policy_module(aide)
 ## </desc>
 gen_tunable(aide_mmap_files, false)
 
+## <desc>
+##	<p>
+##	Allow AIDE to execute code in writable memory (execmem), so
+##	PCRE2 can JIT-compile the regular expressions in aide.conf.
+##	When off, AIDE uses the PCRE2 interpreter instead. With AIDE
+##	0.19.6 that gave wrong results (excluded paths reported as
+##	added, existing files as removed) and crashes in testing when
+##	num_workers was above 1, so use num_workers=1 while this is off.
+##	</p>
+## </desc>
+gen_tunable(aide_execmem, false)
+
 attribute_role aide_roles;
 
 type aide_t;
@@ -73,6 +85,12 @@ userdom_use_user_terminals(aide_t)
 
 tunable_policy(`aide_mmap_files',`
 	files_map_non_auth_files(aide_t)
+')
+
+# PCRE2 JIT maps anonymous memory writable and executable. When off,
+# the denial stays audited (one per run) so the cause is visible.
+tunable_policy(`aide_execmem',`
+	allow aide_t self:process execmem;
 ')
 
 optional_policy(`
